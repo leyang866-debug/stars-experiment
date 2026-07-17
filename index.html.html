@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>100,000 Stars - Chrome Experiment Replica</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000;
+            overflow: hidden;
+            font-family: 'Georgia', 'Times New Roman', serif;
+            cursor: crosshair;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        svg {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #ui-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            pointer-events: none;
+            z-index: 10;
+            text-align: center;
+            padding-top: 60px;
+            transition: opacity 1s ease;
+        }
+
+        #ui-overlay.hidden {
+            opacity: 0;
+        }
+
+        .title {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 32px;
+            font-weight: 300;
+            letter-spacing: 6px;
+            text-transform: uppercase;
+            margin-bottom: 12px;
+            text-shadow: 0 0 30px rgba(255,255,255,0.05);
+        }
+
+        .subtitle {
+            color: rgba(255, 255, 255, 0.3);
+            font-size: 12px;
+            letter-spacing: 3px;
+            font-family: sans-serif;
+            text-transform: uppercase;
+        }
+
+        .divider {
+            width: 60px;
+            height: 1px;
+            background: rgba(255, 255, 255, 0.2);
+            margin: 18px auto;
+        }
+
+        #scroll-indicator {
+            position: fixed;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            pointer-events: none;
+            z-index: 10;
+            animation: bounce 2.5s infinite ease-in-out;
+        }
+
+        #scroll-indicator svg {
+            width: 20px;
+            height: 20px;
+            opacity: 0.3;
+        }
+
+        @keyframes bounce {
+            0%, 100% { transform: translateX(-50%) translateY(0); opacity: 0.3; }
+            50% { transform: translateX(-50%) translateY(8px); opacity: 0.15; }
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container">
+        <svg id="star-canvas" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+            <defs>
+                <!-- Deep, pure dark background -->
+                <radialGradient id="bg-deep" cx="50%" cy="40%" r="90%">
+                    <stop offset="0%" stop-color="#0c0f16"/>
+                    <stop offset="30%" stop-color="#06080d"/>
+                    <stop offset="70%" stop-color="#020305"/>
+                    <stop offset="100%" stop-color="#000000"/>
+                </radialGradient>
+
+                <!-- Ethereal, transparent nebula clouds -->
+                <radialGradient id="neb-1" cx="25%" cy="35%" r="80%">
+                    <stop offset="0%" stop-color="#1a1a3e" stop-opacity="0.22"/>
+                    <stop offset="50%" stop-color="#0d0d1f" stop-opacity="0.1"/>
+                    <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="neb-2" cx="75%" cy="55%" r="70%">
+                    <stop offset="0%" stop-color="#0f1a2e" stop-opacity="0.18"/>
+                    <stop offset="60%" stop-color="#080f1a" stop-opacity="0.07"/>
+                    <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="neb-3" cx="50%" cy="20%" r="60%">
+                    <stop offset="0%" stop-color="#1e1e3a" stop-opacity="0.14"/>
+                    <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="neb-4" cx="85%" cy="25%" r="55%">
+                    <stop offset="0%" stop-color="#0a1528" stop-opacity="0.16"/>
+                    <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="neb-5" cx="15%" cy="70%" r="65%">
+                    <stop offset="0%" stop-color="#15152e" stop-opacity="0.12"/>
+                    <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="neb-6" cx="60%" cy="80%" r="50%">
+                    <stop offset="0%" stop-color="#0d1420" stop-opacity="0.1"/>
+                    <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+                </radialGradient>
+
+                <!-- Very soft star glow -->
+                <filter id="soft-glow" x="-100%" y="-100%" width="300%" height="300%">
+                    <feGaussianBlur stdDeviation="2.5" result="blur"/>
+                    <feMerge>
+                        <feMergeNode in="blur"/>
+                        <feMergeNode in="SourceGraphic"/>
+                    </feMerge>
+                </filter>
+
+                <!-- Ultra soft blur for nebula clouds -->
+                <filter id="cloud-blur-heavy" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="30"/>
+                </filter>
+                <filter id="cloud-blur-medium" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="20"/>
+                </filter>
+                <filter id="cloud-blur-light" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="12"/>
+                </filter>
+            </defs>
+
+            <!-- Background -->
+            <rect width="1920" height="4000" fill="url(#bg-deep)"/>
+
+            <!-- Nebula clouds - ethereal and very transparent -->
+            <g id="nebula-group" opacity="0.55">
+                <ellipse cx="350" cy="300" rx="650" ry="420" fill="url(#neb-1)" filter="url(#cloud-blur-heavy)"/>
+                <ellipse cx="1600" cy="700" rx="600" ry="400" fill="url(#neb-2)" filter="url(#cloud-blur-heavy)"/>
+                <ellipse cx="900" cy="200" rx="450" ry="300" fill="url(#neb-3)" filter="url(#cloud-blur-medium)"/>
+                <ellipse cx="1700" cy="250" rx="400" ry="280" fill="url(#neb-4)" filter="url(#cloud-blur-medium)"/>
+                <ellipse cx="200" cy="900" rx="500" ry="350" fill="url(#neb-5)" filter="url(#cloud-blur-medium)" opacity="0.6"/>
+                <ellipse cx="1200" cy="1100" rx="380" ry="260" fill="url(#neb-6)" filter="url(#cloud-blur-light)" opacity="0.5"/>
+                <ellipse cx="700" cy="1500" rx="550" ry="380" fill="url(#neb-1)" filter="url(#cloud-blur-heavy)" opacity="0.4"/>
+                <ellipse cx="1500" cy="1800" rx="480" ry="320" fill="url(#neb-2)" filter="url(#cloud-blur-medium)" opacity="0.35"/>
+            </g>
+
+            <!-- Star layers -->
+            <g id="stars-far"></g>
+            <g id="stars-mid"></g>
+            <g id="stars-near"></g>
+
+            <!-- Subtle dust -->
+            <g id="dust-layer" opacity="0.08"></g>
+        </svg>
+    </div>
+
+    <div id="ui-overlay">
+        <div class="title">100,000 Stars</div>
+        <div class="divider"></div>
+        <div class="subtitle">Scroll to Explore</div>
+    </div>
+
+    <div id="scroll-indicator">
+        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+    </div>
+
+    <script>
+    (function() {
+        const svg = document.getElementById('star-canvas');
+        const uiOverlay = document.getElementById('ui-overlay');
+        const scrollIndicator = document.getElementById('scroll-indicator');
+        const nebulaGroup = document.getElementById('nebula-group');
+
+        // ===== AUDIO: Kalimba / Thumb Piano =====
+        let audioCtx = null;
+        let isAudioInit = false;
+
+        function initAudio() {
+            if (isAudioInit) return;
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                isAudioInit = true;
+            } catch(e) {
+                console.log('Audio not supported');
+            }
+        }
+
+        function playKalimba() {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+
+            // Pentatonic scale (C major pentatonic) for always-pleasant random melody
+            const notes = [
+                523.25,  // C5
+                587.33,  // D5
+                659.25,  // E5
+                783.99,  // G5
+                880.00,  // A5
+                1046.50, // C6
+                1174.66, // D6
+                1318.51, // E6
+                1567.98, // G6
+                1760.00  // A6
+            ];
+            const baseFreq = notes[Math.floor(Math.random() * notes.length)];
+
+            // Main fundamental - warm sine tone
+            const osc1 = audioCtx.createOscillator();
+            const gain1 = audioCtx.createGain();
+            osc1.type = 'sine';
+            osc1.frequency.setValueAtTime(baseFreq, now);
+            // Slight pitch drop for natural decay
+            osc1.frequency.exponentialRampToValueAtTime(baseFreq * 0.995, now + 0.8);
+            gain1.gain.setValueAtTime(0.22, now);
+            gain1.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+            osc1.connect(gain1);
+            gain1.connect(audioCtx.destination);
+            osc1.start(now);
+            osc1.stop(now + 1.8);
+
+            // Second harmonic - adds the bright "ping" attack
+            const osc2 = audioCtx.createOscillator();
+            const gain2 = audioCtx.createGain();
+            osc2.type = 'triangle';
+            osc2.frequency.setValueAtTime(baseFreq * 2, now);
+            gain2.gain.setValueAtTime(0.05, now);
+            gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+            osc2.connect(gain2);
+            gain2.connect(audioCtx.destination);
+            osc2.start(now);
+            osc2.stop(now + 0.7);
+
+            // Third harmonic - high sparkle
+            const osc3 = audioCtx.createOscillator();
+            const gain3 = audioCtx.createGain();
+            osc3.type = 'sine';
+            osc3.frequency.setValueAtTime(baseFreq * 3, now);
+            gain3.gain.setValueAtTime(0.02, now);
+            gain3.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+            osc3.connect(gain3);
+            gain3.connect(audioCtx.destination);
+            osc3.start(now);
+            osc3.stop(now + 0.5);
+
+            // Fourth harmonic - very high shimmer
+            const osc4 = audioCtx.createOscillator();
+            const gain4 = audioCtx.createGain();
+            osc4.type = 'sine';
+            osc4.frequency.setValueAtTime(baseFreq * 4, now);
+            gain4.gain.setValueAtTime(0.008, now);
+            gain4.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+            osc4.connect(gain4);
+            gain4.connect(audioCtx.destination);
+            osc4.start(now);
+            osc4.stop(now + 0.3);
+
+            // Sub-bass resonance - kalimba wooden body
+            const osc5 = audioCtx.createOscillator();
+            const gain5 = audioCtx.createGain();
+            osc5.type = 'sine';
+            osc5.frequency.setValueAtTime(baseFreq * 0.5, now);
+            gain5.gain.setValueAtTime(0.04, now);
+            gain5.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+            osc5.connect(gain5);
+            gain5.connect(audioCtx.destination);
+            osc5.start(now);
+            osc5.stop(now + 1.2);
+
+            // Very subtle noise burst for the "pluck" texture
+            const bufferSize = audioCtx.sampleRate * 0.05;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.1));
+            }
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            const noiseGain = audioCtx.createGain();
+            noiseGain.gain.setValueAtTime(0.015, now);
+            noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+            noise.connect(noiseGain);
+            noiseGain.connect(audioCtx.destination);
+            noise.start(now);
+        }
+
+        // ===== STARS: All pure white =====
+        function createStars(layerId, count, minSize, maxSize, opacityRange, parallaxSpeed) {
+            const layer = document.getElementById(layerId);
+            const stars = [];
+
+            for (let i = 0; i < count; i++) {
+                const x = Math.random() * 1920;
+                const y = Math.random() * 4000;
+                const size = minSize + Math.random() * (maxSize - minSize);
+                const opacity = opacityRange[0] + Math.random() * (opacityRange[1] - opacityRange[0]);
+                const twinkleSpeed = 0.15 + Math.random() * 1.0;
+                const twinklePhase = Math.random() * Math.PI * 2;
+
+                const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+
+                const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circle.setAttribute('cx', 0);
+                circle.setAttribute('cy', 0);
+                circle.setAttribute('r', size);
+                circle.setAttribute('fill', '#ffffff');
+                circle.setAttribute('opacity', opacity);
+
+                // Soft glow for medium+ stars
+                if (size >= 1.2) {
+                    circle.setAttribute('filter', 'url(#soft-glow)');
+                }
+
+                group.appendChild(circle);
+                group.setAttribute('transform', `translate(${x}, ${y})`);
+                group.style.cursor = 'pointer';
+
+                // Click: kalimba sound + expand animation
+                group.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    initAudio();
+                    playKalimba();
+
+                    circle.setAttribute('r', size * 3.5);
+                    circle.setAttribute('opacity', 1);
+
+                    setTimeout(() => {
+                        circle.setAttribute('r', size);
+                        circle.setAttribute('opacity', opacity);
+                    }, 320);
+                });
+
+                // Hover: gentle brighten
+                group.addEventListener('mouseenter', function() {
+                    circle.setAttribute('opacity', Math.min(1, opacity + 0.2));
+                });
+                group.addEventListener('mouseleave', function() {
+                    circle.setAttribute('opacity', opacity);
+                });
+
+                layer.appendChild(group);
+
+                stars.push({
+                    el: group,
+                    circle: circle,
+                    baseX: x,
+                    baseY: y,
+                    size: size,
+                    baseOpacity: opacity,
+                    twinkleSpeed,
+                    twinklePhase,
+                    parallaxSpeed
+                });
+            }
+            return stars;
+        }
+
+        // Create dust particles
+        function createDust() {
+            const layer = document.getElementById('dust-layer');
+            const particles = [];
+            for (let i = 0; i < 150; i++) {
+                const x = Math.random() * 1920;
+                const y = Math.random() * 4000;
+                const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circle.setAttribute('cx', x);
+                circle.setAttribute('cy', y);
+                circle.setAttribute('r', 0.2 + Math.random() * 0.4);
+                circle.setAttribute('fill', '#ffffff');
+                circle.setAttribute('opacity', 0.05 + Math.random() * 0.15);
+                layer.appendChild(circle);
+                particles.push({ el: circle, baseX: x, baseY: y });
+            }
+            return particles;
+        }
+
+        // Create layers
+        const farStars = createStars('stars-far', 600, 0.3, 0.9, [0.1, 0.35], 0.05);
+        const midStars = createStars('stars-mid', 300, 0.7, 1.8, [0.3, 0.65], 0.18);
+        const nearStars = createStars('stars-near', 100, 1.3, 3.2, [0.45, 0.9], 0.45);
+        const dust = createDust();
+
+        // ===== SCROLL =====
+        let scrollY = 0;
+        let targetScrollY = 0;
+        let scrollVelocity = 0;
+        let hasScrolled = false;
+        let lastScrollTime = 0;
+
+        document.addEventListener('wheel', function(e) {
+            e.preventDefault();
+            targetScrollY += e.deltaY * 0.5;
+            targetScrollY = Math.max(0, Math.min(targetScrollY, 3500));
+            scrollVelocity = e.deltaY;
+
+            if (!hasScrolled) {
+                hasScrolled = true;
+                uiOverlay.classList.add('hidden');
+                scrollIndicator.style.display = 'none';
+            }
+            lastScrollTime = Date.now();
+        }, { passive: false });
+
+        // Touch
+        let touchStartY = 0;
+        let touchLastY = 0;
+        document.addEventListener('touchstart', function(e) {
+            touchStartY = e.touches[0].clientY;
+            touchLastY = touchStartY;
+        }, { passive: true });
+        document.addEventListener('touchmove', function(e) {
+            const currentY = e.touches[0].clientY;
+            const deltaY = touchLastY - currentY;
+            targetScrollY += deltaY * 0.7;
+            targetScrollY = Math.max(0, Math.min(targetScrollY, 3500));
+            touchLastY = currentY;
+            scrollVelocity = deltaY;
+
+            if (!hasScrolled && Math.abs(touchStartY - currentY) > 30) {
+                hasScrolled = true;
+                uiOverlay.classList.add('hidden');
+                scrollIndicator.style.display = 'none';
+            }
+            lastScrollTime = Date.now();
+        }, { passive: true });
+
+        // ===== ANIMATION =====
+        let time = 0;
+        function animate() {
+            time += 0.016;
+
+            // Smooth scroll with gentle inertia
+            const diff = targetScrollY - scrollY;
+            scrollY += diff * 0.045;
+            scrollVelocity *= 0.9;
+
+            function updateLayer(stars) {
+                stars.forEach(star => {
+                    const parallaxY = star.baseY - scrollY * star.parallaxSpeed;
+                    const wrappedY = ((parallaxY % 4000) + 4000) % 4000;
+
+                    // Gentle twinkle
+                    const twinkle = Math.sin(time * star.twinkleSpeed + star.twinklePhase) * 0.1 + 0.9;
+                    const velEffect = Math.min(1, Math.abs(scrollVelocity) * 0.012);
+                    const currentOpacity = star.baseOpacity * twinkle * (1 - velEffect * 0.15);
+
+                    star.el.setAttribute('transform', `translate(${star.baseX}, ${wrappedY})`);
+                    star.circle.setAttribute('opacity', currentOpacity);
+                });
+            }
+
+            updateLayer(farStars);
+            updateLayer(midStars);
+            updateLayer(nearStars);
+
+            // Dust
+            dust.forEach(p => {
+                const parallaxY = p.baseY - scrollY * 0.12;
+                const wrappedY = ((parallaxY % 4000) + 4000) % 4000;
+                p.el.setAttribute('cy', wrappedY);
+            });
+
+            // Very slow nebula drift
+            const drift = Math.sin(time * 0.025) * 6;
+            nebulaGroup.setAttribute('transform', `translate(${drift}, ${-scrollY * 0.03})`);
+
+            // Show UI again after idle
+            if (hasScrolled && Date.now() - lastScrollTime > 5000) {
+                uiOverlay.classList.remove('hidden');
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+
+        // Resize
+        function handleResize() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            svg.setAttribute('viewBox', `0 0 1920 ${Math.max(1080, 1920 * h / w)}`);
+        }
+        window.addEventListener('resize', handleResize);
+        handleResize();
+
+        // Init audio on first click
+        document.addEventListener('click', initAudio, { once: true });
+    })();
+    </script>
+</body>
+</html>
